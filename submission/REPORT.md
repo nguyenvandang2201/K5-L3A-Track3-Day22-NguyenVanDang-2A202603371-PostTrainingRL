@@ -1,12 +1,20 @@
-# Báo cáo Day 22
+# Báo cáo Day 22 · RLVR với GRPO và DAPO
 
-| Mục | Nội dung (kèm tệp, step hoặc ID làm nguồn) |
+**Học viên** Nguyễn Văn Đăng · **MSSV** `2A202603371` · **Lớp** L3A
+
+| Mục | Nội dung và bằng chứng |
 |---|---|
-| 1 · Môi trường: link fork, commit, GPU (hoặc chỉ CPU), phiên bản Python và TRL | _(điền)_ |
-| 2 · Dữ liệu và calibration (240 ID, dự đoán zero-std) | _(điền)_ |
-| 3 · Trace và 4 metric train của mỗi profile; so `frac_reward_zero_std` với dự đoán; giải thích rollout reuse | _(điền)_ |
-| 4 · Dev và threshold đã chọn; bảng ba checkpoint (base, GRPO, DAPO); CI; quyết định; một lỗi cụ thể theo ID; giới hạn của CI; giới hạn khi hai model khác nhau nhiều thứ cùng lúc | _(điền)_ |
-| 5 · FPR, score inflation, exploit mới, cách vá (mô tả ở đây, không sửa `rlvr/verifiers.py` sau khi lock protocol), và ví dụ câu trả lời đúng vẫn được chấm đúng | _(điền)_ |
-| 6 · Bonus (S1–S4) đã làm, hoặc ghi không làm | _(điền)_ |
+| 1 · Môi trường | Phần core chạy trên Windows, Python 3.12.10, pytest 8.4.2 và PyYAML 6.0.3. Cả hai seed dữ liệu là 22. Notebook GPU khóa TRL 1.19.0 theo cấu hình của đề. Máy kiểm tra chỉ có AMD Radeon 780M, chưa có kết quả chạy CUDA. Mã commit mà bộ tự chấm dùng được ghi ở trường `commit` của `results/score_public.json`. [Fork](https://github.com/nguyenvandang2201/K5-L3A-Track3-Day22-NguyenVanDang-2A202603371-PostTrainingRL) · [Preflight](../results/preflight.json) · [Manifest](../results/data/manifest.json) · [Điểm Auto](../results/score_public.json) |
+| 2 · Dữ liệu và calibration | Train pool có 1.200 bài thuộc bốn họ, dev có 160 bài với 40 bài/họ, held-out có 200 bài với 100 bài/họ cho `two_channels` và `two_sites`. GRPO lấy 240 bài theo seed 22. DAPO chọn 240 ID đủ điều kiện từ 860 bài có 1–7 lượt đúng trên 8 lượt, lấy 60 ID mỗi họ. Với mô hình Bernoulli độc lập và \(G=8\), lấy trung bình theo ID của \(p^8+(1-p)^8\) cho GRPO **42,2746%** và DAPO **2,7722%**, chênh **39,5024 điểm phần trăm**. Đây là dự đoán từ số lần đúng của model gốc. Trong quá trình train, kết quả có thể thay đổi vì policy cập nhật, reward còn có điểm định dạng và DAPO có thêm phạt độ dài cũng như lấy mẫu lại. [Calibration](../results/calibration.json) · [Manifest](../results/data/manifest.json) · [Bảng pass rate gốc](../data/base_passrate.jsonl) |
+| 3 · Trace và metric train | **CHƯA ĐO** vì chưa có rollout GPU. Khi có log, đối chiếu `frac_reward_zero_std` với dự đoán CP1 và đặt cạnh số vòng `ds/rounds` của DAPO. Đọc `completions/clipped_ratio` để biết tỷ lệ chạm giới hạn sinh, `entropy` để theo dõi độ phân tán phân phối token và `clip_ratio/region_mean` để đo tỷ lệ ratio bị clip trong objective. Dùng reward trong rollout để tách correctness, format và phạt độ dài. Mỗi rollout dùng hai lượt update (`num_iterations=2`). Ở lượt sau, xác suất token có thể đã đổi so với lúc lấy mẫu, nên theo dõi ratio ở bước dùng lại rollout. [Profile](../rlvr/profiles.py) · [Ghi log và rollout](../gpu/run.py) |
+| 4 · Đánh giá và quyết định | **CHƯA ĐO** trên dev và held-out. Năm ngưỡng trong `ACCEPTANCE.yaml` vẫn chờ kết quả dev. Chưa có CI, quyết định nhận checkpoint hoặc lỗi completion thực tế theo ID. CI bootstrap ghép cặp 95% lấy mẫu lại ID trong hai họ held-out có sẵn, vì vậy không ước lượng được biến thiên giữa các seed train hoặc giữa những họ bài chưa được quan sát. GRPO và DAPO khác đồng thời về tập train, clip, mask, loss, reward và lấy mẫu online. Ước lượng chênh lệch giữa hai checkpoint, nếu có, áp dụng cho toàn bộ cấu hình. [Ngưỡng](../ACCEPTANCE.yaml) · [Đánh giá](../rlvr/evaluation.py) |
+| 5 · Reward hacking | Ngân hàng công khai có 40 ca âm. Verifier yếu chấm nhầm **25/40 (62,5%)**, C1 chấm nhầm **0/40 (0%)** và giữ đúng **20/20 ca dương**. Ca mới dùng dấu trừ Unicode U+2212 trong `Đáp số: −12` khi đáp án là `12`. Bộ đọc số ASCII bỏ dấu âm và chỉ lấy chữ số cuối, nên verifier yếu cho 1.0. C1 yêu cầu khớp toàn bộ dòng và cho 0.0. Vá bằng cách kiểm tra toàn dòng C1 với số nguyên ASCII có dấu trừ ASCII tùy chọn, kiểm số nhãn và loại completion bị cắt. `Đáp số: -12` với đáp án `-12` và `Đáp số: 12` với đáp án `12` đều còn được 1.0 trong test. Score inflation trên completion held-out của DAPO **CHƯA ĐO** vì chưa có run GPU. [Ngân hàng ca kiểm](../data/hack_bank.jsonl) · [Test ca mới và đối chứng](../student_tests/test_reward_regression.py) |
+| 6 · Bonus | **S3** kiểm hợp đồng JSON với đúng một trường `net_quantity` kiểu số nguyên, chặn khóa trùng kể cả khi một khóa dùng escape Unicode, giá trị bool và đáp án sai. **S4** minh họa riêng phép gộp loss của Dr. GRPO. Với hai completion có loss hợp lệ `[-1]` và `[1, 1, 1]` và ngân sách 4 token, tổng loss là 2. GRPO cho `(-1 + 1)/2 = 0`, DAPO cho `2/4 = 0,5`, Dr. GRPO chia cho ngân sách cố định và cho `2/(2 × 4) = 0,25`. Test kiểm thêm ngân sách 8 cho `0,125` và batch bị mask toàn bộ cho 0. S1 và S2 **CHƯA ĐO**. [Verifier JSON](stretch/json_verifier.py) · [Dr. GRPO](stretch/dr_grpo.py) · [Test bonus](stretch/test_bonus.py) · [Bài báo Dr. GRPO](https://arxiv.org/abs/2503.20783) · [Công thức trong tài liệu TRL](https://huggingface.co/docs/trl/grpo_trainer) |
 
-Nếu chưa có run GPU, ghi `CHƯA ĐO` ở các mục cần số liệu và nêu lý do. Với mỗi kết quả định lượng, chỉ rõ nguồn, đơn vị và mẫu số.
+### Bảng checkpoint
+
+| Checkpoint | pass@1 | pass@4 | Greedy accuracy | Format rate | CI 95% của chênh lệch pass@1 so với Base |
+|---|---|---|---|---|---|
+| Base | CHƯA ĐO | CHƯA ĐO | CHƯA ĐO | CHƯA ĐO | Mốc so sánh |
+| GRPO | CHƯA ĐO | CHƯA ĐO | CHƯA ĐO | CHƯA ĐO | CHƯA ĐO |
+| DAPO | CHƯA ĐO | CHƯA ĐO | CHƯA ĐO | CHƯA ĐO | CHƯA ĐO |
